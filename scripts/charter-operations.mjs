@@ -49,7 +49,7 @@ try {
     console.log('Eligible review requests:',await reservations.countDocuments(eligible))
     if (action === 'send') {
       if (env.BTB_SEND_REVIEWS !== 'yes') throw Error('Review dispatch disabled')
-      const url = new URL(env.BTB_REVIEW_URL)
+      const url = new URL(env.BTB_REVIEW_URL?.trim() || 'https://g.page/r/Ca4wENJl2NwDEBM/review')
       if (url.protocol !== 'https:' || !['g.page','search.google.com','maps.app.goo.gl','www.google.com'].includes(url.hostname)) throw Error('Use a Google review link')
       const link = url.href.replaceAll('&','&amp;').replaceAll('"','&quot;')
       let sent = 0

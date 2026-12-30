@@ -20,12 +20,20 @@ const mock={
   updateOne(q,write){assert.match(write.$set.reviewDispatch,/^Accepted /); updates++},
 }
 class DB { connect(){} close(){} db(){return {collection:()=>mock}} }
-const env={DATABASE_URI:'mock',BTB_REVIEW_URL:'https://g.page/example/review'}
-const execute=action=>run({env,argv:['','',action]},DB,async()=>{sends++})
+const env={DATABASE_URI:'mock'}
+const execute=action=>run({env,argv:['','',action]},DB,async message=>{
+  assert.equal(message.to,'test@example.org')
+  assert(message.html.includes('href="https://g.page/r/Ca4wENJl2NwDEBM/review"'))
+  sends++
+})
 await execute('preview')
 await assert.rejects(execute('send'),/disabled/)
 assert.equal(claims,0)
 env.BTB_SEND_REVIEWS='yes'
+env.BTB_REVIEW_URL='https://example.org/unapproved'
+await assert.rejects(execute('send'),/Google review link/)
+assert.equal(claims,0)
+delete env.BTB_REVIEW_URL
 await execute('send')
 await execute('send')
 assert.equal(sends,1)
