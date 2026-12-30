@@ -1,3 +1,4 @@
+import { configured, googleAccess } from '@/lib/googleSearchOAuth'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
 import { headers } from 'next/headers'
@@ -12,14 +13,26 @@ export const metadata={title:'Search & fleet audit',robots:{index:false,follow:f
 const aed=(n:number)=>'AED '+n.toLocaleString('en-AE',{maximumFractionDigits:2})
 const providers:Record<string,string>={chatgpt:'ChatGPT',gemini:'Gemini',perplexity:'Perplexity',copilot:'Copilot'}
 
-export default async function SearchInsights() {
+const messages: Record<string,string> = {
+  linked:'Google granted access. Check the Google report below for search data.',
+  failed:'Google sign-in expired or failed. Reconnect and allow read-only Search Console access.',
+  cancelled:'Sign-in cancelled. No connection was changed.',
+  property:'Google could not verify property access. Choose an account that manages bookthatboat.com.',
+  disconnected:'Google Search Console disconnected.',
+  local:'Local access removed. Revoke the app in your Google account settings too.',
+}
+
+export default async function SearchInsights({searchParams}:{searchParams:Promise<{google?:string}>}) {
   const payload=await getPayload({config:configPromise})
   const {user}=await payload.auth({headers:await headers()})
   if (!user) redirect('/admin/login?redirect=/admin/search-insights')
   if (user.role!=='admin') notFound()
   const [boats,channels,search,months]=await Promise.all([
-    getPublicFleet(payload),getReferralTotals(payload),searchTotals(),publicHistory(payload),
+    getPublicFleet(payload),getReferralTotals(payload),searchTotals(()=>googleAccess(payload)),publicHistory(payload),
   ])
+  const status=(await searchParams).google
+  const notice=typeof status==='string' && Object.hasOwn(messages,status) ? messages[status] : null
+  const linked=search[0].state!=='Not connected'
   const audit=inspectFleet(boats)
   const flagged=audit.filter(row=>row.issues.length).sort((a,b)=>b.issues.length-a.issues.length)
   const leads=channels.reduce((n,c)=>n+c.leads,0)
@@ -48,6 +61,12 @@ export default async function SearchInsights() {
       <strong>{s.clicks===undefined?s.state:s.clicks.toLocaleString()+' clicks'}</strong>
       {s.impressions!==undefined && <p>{s.impressions.toLocaleString()} impressions · {s.from} to {s.to}</p>}
     </section>)}</div>
+    {notice && <p role="status">{notice}</p>}
+    {configured() ? <form action="/api/search-console/google" method="post">
+      <p>Share read-only Google Search Console reports with Book That Boat admins.</p>
+      <button type="submit" name="action" value="connect">{linked?'Reconnect Google':'Connect Google Search Console'}</button>
+      {linked && <> <button type="submit" name="action" value="disconnect">Disconnect Google</button></>}
+    </form> : <p>Google sign-in needs an OAuth client ID and secret in the backend settings.</p>}
     <h2 id="audit">Fleet issues</h2>
     <p>Active listings only. Open a record to check the supplier details before editing. Refresh after saving.</p>
     {flagged.length ? <div className={styles.scroll}><table><thead><tr><th>Yacht</th><th>Review</th></tr></thead>
