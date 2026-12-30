@@ -48,6 +48,7 @@ const allowedOrigins = [
   'https://book-that-boat-payload-production.up.railway.app',
   'https://bookings.bookthatboat.com',
   codespaceOrigin,
+  process.env.BTB_STAGING_FRONTEND_ORIGIN || '',
   process.env.PAYLOAD_PUBLIC_SERVER_URL || '',
 ].filter(Boolean)
 

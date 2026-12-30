@@ -34,6 +34,7 @@ export const Reviews: CollectionConfig = {
     },
     {
       name: 'approved',
+      access: { create: ({ req }) => req.user?.role === 'admin', update: ({ req }) => req.user?.role === 'admin' },
       type: 'checkbox',
       defaultValue: false,
       admin: {
@@ -43,9 +44,12 @@ export const Reviews: CollectionConfig = {
   ],
   hooks: {
     afterChange: [
-      async ({ doc, operation, req }) => {
+      async ({ doc, previousDoc, operation, req }) => {
         if (operation === 'create' || operation === 'update') {
           await updateBoatRating(doc, req)
+          if (operation === 'update' && previousDoc?.boat && (previousDoc.boat.id ?? previousDoc.boat) !== (doc.boat?.id ?? doc.boat)) {
+            await updateBoatRating(previousDoc, req)
+          }
         }
       },
     ],
@@ -69,7 +73,8 @@ async function updateBoatRating(doc: ReviewDoc, req: PayloadRequest) {
       approved: { equals: true },
     },
     depth: 0,
-    limit: 1000,
+    pagination: false,
+    req,
   })
 
   // Calculate average rating
@@ -80,6 +85,7 @@ async function updateBoatRating(doc: ReviewDoc, req: PayloadRequest) {
     // Update boat with new rating data
     await req.payload.update({
       collection: 'boats',
+      req,
       id: boatId,
       data: {
         averageRating: parseFloat(average.toFixed(1)),
@@ -90,6 +96,7 @@ async function updateBoatRating(doc: ReviewDoc, req: PayloadRequest) {
     // Reset if no reviews
     await req.payload.update({
       collection: 'boats',
+      req,
       id: boatId,
       data: {
         averageRating: 0,
