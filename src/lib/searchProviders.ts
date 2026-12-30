@@ -1,21 +1,52 @@
+export type Metric = {clicks:number, impressions:number, position:number}
+export type Opportunity = Metric & {label:string, previous?:Metric}
+type Details = {queries:Opportunity[] | null, pages:Opportunity[] | null, priorFrom:string, priorTo:string}
 
-type Totals = {state:string, clicks?:number, impressions?:number, from?:string, to?:string}
+type Totals = {details?:Details, state:string, clicks?:number, impressions?:number, from?:string, to?:string}
 const day=(date:Date)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles'}).format(date)
 const url='https://www.bookthatboat.com/'
 
 type Access = () => Promise<{token:string,site:string} | null>
+type Row = Metric & {keys?:string[]}
+function valid(row:Row) {
+  return row.keys?.[0] && Number.isFinite(row.clicks) && Number.isFinite(row.impressions) && Number.isFinite(row.position)
+}
+
+export function opportunities(rows:Row[], prior:Row[]) {
+  const before = new Map(prior.filter(valid).map(row=>[row.keys![0],row]))
+  return rows.filter(row=>valid(row) && row.impressions>=50 && row.clicks/row.impressions<0.01)
+    .sort((a,b)=>Number(a.position>20)-Number(b.position>20) || b.impressions-a.impressions)
+    .slice(0,12).map(({keys,clicks,impressions,position})=>({
+      label:keys![0],clicks,impressions,position,previous:before.get(keys![0]),
+    }))
+}
+
 async function google(from:string,to:string,access?:Access):Promise<Totals> {
   const auth=await access?.()
   if (!auth) return {state:'Not connected'}
-  const property=encodeURIComponent(auth.site)
-  const response=await fetch('https://www.googleapis.com/webmasters/v3/sites/'+property+'/searchAnalytics/query',{
-    method:'POST',cache:'no-store',signal:AbortSignal.timeout(6000),
-    headers:{Authorization:'Bearer '+auth.token,'Content-Type':'application/json'},
-    body:JSON.stringify({startDate:from,endDate:to,type:'web'}),
-  })
-  if (!response.ok) return {state:'Check property access'}
-  const row=(await response.json()).rows?.[0]
-  return row ? {state:'Google web search',from,to,clicks:row.clicks,impressions:row.impressions} : {state:'No data returned'}
+  const endpoint='https://www.googleapis.com/webmasters/v3/sites/'+encodeURIComponent(auth.site)+'/searchAnalytics/query'
+  const shift=(date:string,n:number)=>new Date(Date.parse(date)-n*86400000).toISOString().slice(0,10)
+  const priorFrom=shift(from,28), priorTo=shift(to,28)
+  async function request(startDate:string,endDate:string,dimension?:'query'|'page'):Promise<Row[]> {
+    const response=await fetch(endpoint,{
+      method:'POST',cache:'no-store',signal:AbortSignal.timeout(6000),
+      headers:{Authorization:'Bearer '+auth!.token,'Content-Type':'application/json'},
+      body:JSON.stringify({startDate,endDate,type:'web',...(dimension?{dimensions:[dimension],rowLimit:1000}:{})}),
+    })
+    if (!response.ok) throw new Error('Search report unavailable')
+    const data=await response.json()
+    return data.rows || []
+  }
+  async function compare(dimension:'query'|'page') {
+    const [current,prior]=await Promise.all([request(from,to,dimension),request(priorFrom,priorTo,dimension).catch(()=>[])])
+    return opportunities(current,prior)
+  }
+  const [total,queries,pages]=await Promise.all([request(from,to).catch(()=>null),
+    compare('query').catch(()=>null),compare('page').catch(()=>null)])
+  if (!total) return {state:'Check property access'}
+  const row=total[0]
+  return row ? {state:'Google web search',from,to,clicks:row.clicks,impressions:row.impressions,
+    details:{queries,pages,priorFrom,priorTo}} : {state:'No data returned'}
 }
 
 async function bing(from:string,to:string):Promise<Totals> {
