@@ -1,3 +1,5 @@
+import { AiChecks, Opportunities } from './Reports'
+import { recentChecks } from '@/lib/aiSearchChecks'
 import { configured, googleAccess } from '@/lib/googleSearchOAuth'
 import configPromise from '@payload-config'
 import { getPayload } from 'payload'
@@ -22,15 +24,16 @@ const messages: Record<string,string> = {
   local:'Local access removed. Revoke the app in your Google account settings too.',
 }
 
-export default async function SearchInsights({searchParams}:{searchParams:Promise<{google?:string}>}) {
+export default async function SearchInsights({searchParams}:{searchParams:Promise<{google?:string,check?:string}>}) {
   const payload=await getPayload({config:configPromise})
   const {user}=await payload.auth({headers:await headers()})
   if (!user) redirect('/admin/login?redirect=/admin/search-insights')
   if (user.role!=='admin') notFound()
-  const [boats,channels,search,months]=await Promise.all([
-    getPublicFleet(payload),getReferralTotals(payload),searchTotals(()=>googleAccess(payload)),publicHistory(payload),
+  const [boats,channels,search,months,checks]=await Promise.all([
+    getPublicFleet(payload),getReferralTotals(payload),searchTotals(()=>googleAccess(payload)),publicHistory(payload),recentChecks(payload).catch(()=>null),
   ])
-  const status=(await searchParams).google
+  const {google:status,check}=await searchParams
+  const report=search[0].details
   const notice=typeof status==='string' && Object.hasOwn(messages,status) ? messages[status] : null
   const linked=search[0].state!=='Not connected'
   const audit=inspectFleet(boats)
@@ -67,6 +70,15 @@ export default async function SearchInsights({searchParams}:{searchParams:Promis
       <button type="submit" name="action" value="connect">{linked?'Reconnect Google':'Connect Google Search Console'}</button>
       {linked && <> <button type="submit" name="action" value="disconnect">Disconnect Google</button></>}
     </form> : <p>Google sign-in needs an OAuth client ID and secret in the backend settings.</p>}
+    {report && <section>
+      <h2>Google search opportunities</h2>
+      <p>{search[0].from} to {search[0].to} compared with {report.priorFrom} to {report.priorTo}. Updated when this page loads. Queries and pages are independent reports.</p>
+      <p>At least 50 impressions and under 1% CTR. Positions 1–20 come first, then higher impressions. Review the search snippet for first-page results and content relevance for lower rankings. A dash means earlier data is unavailable.</p>
+      <p>Up to 12 matches per report from the first 1,000 rows Google returns. Some queries are hidden.</p>
+      <Opportunities title="Queries" rows={report.queries} />
+      <Opportunities title="Pages" rows={report.pages} />
+    </section>}
+    <AiChecks rows={checks} status={check} />
     <h2 id="audit">Fleet issues</h2>
     <p>Active listings only. Open a record to check the supplier details before editing. Refresh after saving.</p>
     {flagged.length ? <div className={styles.scroll}><table><thead><tr><th>Yacht</th><th>Review</th></tr></thead>
