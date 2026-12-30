@@ -7317,6 +7317,32 @@ export const Reservations: CollectionConfig = {
   },
   fields: [
     {
+      name: 'aiReferral',
+      type: 'select',
+      label: 'AI referral (browser attribution)',
+      options: ['chatgpt','perplexity','gemini','copilot'],
+      access: { read: ({ req }) => req.user?.role === 'admin', update: ({ req }) => req.user?.role === 'admin' },
+      admin: { position: 'sidebar', description: 'Browser attribution. Verify before using for reporting.' },
+    },
+    {
+      name: 'reviewRequestApproved',
+      type: 'checkbox',
+      defaultValue: false,
+      label: 'Trip fulfilled and guest permitted a review email',
+      access: {
+        create: () => false,
+        read: ({ req }) => req.user?.role === 'admin',
+        update: ({ req }) => req.user?.role === 'admin',
+      },
+      admin: { position: 'sidebar', description: 'Verify trip completion, recipient, consent and opt-outs. Clear to cancel before dispatch.' },
+    },
+    {
+      name: 'reviewDispatch',
+      type: 'text',
+      access: { read: ({ req }) => req.user?.role === 'admin', create: () => false, update: () => false },
+      admin: { readOnly: true, position: 'sidebar' },
+    },
+    {
       name: 'boat',
       type: 'relationship',
       relationTo: 'boats',

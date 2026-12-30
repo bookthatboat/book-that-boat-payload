@@ -1,3 +1,4 @@
+import { startMonthlyPrices, publicHistory } from './lib/searchStore'
 import { payloadCloudPlugin } from '@payloadcms/payload-cloud'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import path from 'path'
@@ -48,6 +49,7 @@ const allowedOrigins = [
   'https://book-that-boat-payload-production.up.railway.app',
   'https://bookings.bookthatboat.com',
   codespaceOrigin,
+  process.env.BTB_STAGING_FRONTEND_ORIGIN || '',
   process.env.PAYLOAD_PUBLIC_SERVER_URL || '',
 ].filter(Boolean)
 
@@ -69,6 +71,7 @@ export default buildConfig({
   cors: allowedOrigins,
   csrf: allowedOrigins,
   onInit: async (payload) => {
+    startMonthlyPrices(payload)
     if (process.env.PAYMENT_POLLING_ENABLED === 'true') {
       startPaymentPolling(payload)
     }
@@ -83,6 +86,12 @@ export default buildConfig({
   },
 },
   endpoints: [
+    {
+      path: '/fleet-price-history',
+      method: 'get',
+      handler: async req => Response.json({ months: await publicHistory(req.payload) },
+        { headers: { 'Cache-Control': 'public, max-age=300' } }),
+    },
     ...yachtDeskEndpoints,
     ...reservationDeskEndpoints,
     ...aiPlannerEndpoints,
