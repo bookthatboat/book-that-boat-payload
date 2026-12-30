@@ -1,26 +1,16 @@
-import { createSign } from 'node:crypto'
 
 type Totals = {state:string, clicks?:number, impressions?:number, from?:string, to?:string}
 const day=(date:Date)=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles'}).format(date)
-const encode=(v:object)=>Buffer.from(JSON.stringify(v)).toString('base64url')
 const url='https://www.bookthatboat.com/'
 
-async function google(from:string,to:string):Promise<Totals> {
-  const email=process.env.BTB_GSC_CLIENT_EMAIL
-  const key=process.env.BTB_GSC_PRIVATE_KEY
-  if (!email || !key) return {state:'Not connected'}
-  const now=Math.floor(Date.now()/1000)
-  const aud='https://oauth2.googleapis.com/token'
-  const claim=encode({alg:'RS256',typ:'JWT'})+'.'+encode({iss:email,scope:'https://www.googleapis.com/auth/webmasters.readonly',aud,iat:now,exp:now+900})
-  const sig=createSign('RSA-SHA256').update(claim).sign(key.replace(/\\n/g,'\n'),'base64url')
-  const token=await fetch(aud,{method:'POST',cache:'no-store',signal:AbortSignal.timeout(6000),
-    body:new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:claim+'.'+sig})})
-  if (!token.ok) return {state:'Check service account'}
-  const auth=await token.json()
-  const property=encodeURIComponent(process.env.BTB_GSC_PROPERTY || 'sc-domain:bookthatboat.com')
+type Access = () => Promise<{token:string,site:string} | null>
+async function google(from:string,to:string,access?:Access):Promise<Totals> {
+  const auth=await access?.()
+  if (!auth) return {state:'Not connected'}
+  const property=encodeURIComponent(auth.site)
   const response=await fetch('https://www.googleapis.com/webmasters/v3/sites/'+property+'/searchAnalytics/query',{
     method:'POST',cache:'no-store',signal:AbortSignal.timeout(6000),
-    headers:{Authorization:'Bearer '+auth.access_token,'Content-Type':'application/json'},
+    headers:{Authorization:'Bearer '+auth.token,'Content-Type':'application/json'},
     body:JSON.stringify({startDate:from,endDate:to,type:'web'}),
   })
   if (!response.ok) return {state:'Check property access'}
@@ -60,8 +50,8 @@ async function bing(from:string,to:string):Promise<Totals> {
   return dates.length ? {state:'Bing traffic · '+dates.length+' reporting days',clicks,impressions,from:dates[0],to:dates[dates.length-1]} : {state:'No data returned'}
 }
 
-export async function searchTotals() {
+export async function searchTotals(access?:Access) {
   const now=Date.now()
   const start=day(new Date(now-30*86400000)), end=day(new Date(now-3*86400000))
-  return Promise.all([google,bing].map(provider=>provider(start,end).catch(():Totals=>({state:'Connection unavailable'}))))
+  return Promise.all([google,bing].map(provider=>provider(start,end,access).catch(():Totals=>({state:'Connection unavailable'}))))
 }
