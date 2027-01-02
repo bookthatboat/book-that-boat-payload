@@ -12,6 +12,7 @@ export default function BookingCalendarLink() {
       <a href="/admin/yacht-desk">
         Yacht Desk
       </a>
+      <a href="/admin/guest-reviews">Guest reviews &amp; research</a>
       <a href="/admin/search-insights">Search &amp; fleet audit</a>
     </div>
   )
