@@ -18,7 +18,7 @@ type GalleryItem = {
   isFeatured?: boolean
 }
 
-const MAX_IMAGES = 20
+const MAX_IMAGES = 25
 
 const getImageId = (item: GalleryItem): string | null => {
   if (!item?.image) return null

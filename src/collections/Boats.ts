@@ -861,10 +861,10 @@ export const Boats: CollectionConfig = {
       name: 'gallery',
       type: 'array',
       label: 'Gallery',
-      maxRows: 20,
+      maxRows: 25,
       admin: {
         description:
-          'Bulk upload up to 20 images, then drag thumbnails to reorder. Save the boat after uploading/reordering.',
+          'Bulk upload up to 25 images, then drag thumbnails to reorder. Save the boat after uploading/reordering.',
         components: {
           Field: '/components/BoatGalleryField/BoatGalleryField#BoatGalleryField',
         },
